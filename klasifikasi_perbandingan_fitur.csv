@@ -1,0 +1,6 @@
+Model,C terbaik,Akurasi,Macro-F1
+A. Tanpa e-money,1.0,0.9375,0.9175
+B. E-money lag-1 (UTAMA),10.0,0.9062,0.8798
+C. E-money bulan berjalan,1.0,0.9375,0.9175
+D. B + dummy Idulfitri (pelengkap),0.1,0.9375,0.9175
+Baseline kelas mayoritas,,0.7188,0.2788

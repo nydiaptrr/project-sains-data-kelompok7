@@ -1,0 +1,5 @@
+,MAE (Rp miliar),RMSE (Rp miliar),sMAPE (%)
+Baseline naive (multi-step),104920.0565,130223.1389,8.9658
+Baseline seasonal naive (multi-step),202823.6661,230072.4852,18.571
+Baseline naive (satu langkah),38245.6695,52519.2682,3.2376
+Baseline seasonal naive (satu langkah),119624.7929,124922.4228,10.6343
