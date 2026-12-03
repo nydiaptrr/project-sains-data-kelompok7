@@ -109,7 +109,7 @@ st.caption(
     "Program Studi Sains Data, Institut Teknologi Sumatera"
 )
 
-tabs = st.tabs(["Ringkasan", "Data dan EDA", "Peramalan", "Klasifikasi", "Uji kekokohan", "Simulasi", "Catatan"])
+tabs = st.tabs(["Ringkasan", "Data dan EDA", "Peramalan", "Klasifikasi", "Uji kekokohan", "Simulasi"])
 
 # ------------------------------------------------------------------ 1 Ringkasan
 with tabs[0]:
@@ -334,17 +334,3 @@ with tabs[5]:
         fig.update_yaxes(autorange="reversed")
         fig.update_layout(height=220, margin=dict(l=10, r=10, t=10, b=10))
         st.plotly_chart(fig, width="stretch")
-
-# ------------------------------------------------------------------ 7 Catatan
-with tabs[6]:
-    st.subheader("Catatan metodologi dan keterbatasan")
-    st.markdown(
-        """
-- **Pembagian data.** Training Jan 2011 – Des 2023 (156 bulan), testing Jan 2024 – Agt 2026 (32 bulan). Pemilihan model hanya memakai data training (AIC, uji Ljung-Box, RMSE validasi 2022–2023).
-- **Model terpilih.** ARIMA (1,1,1)(1,1,1)₁₂ dan ARIMAX (2,1,1)(0,1,1)₁₂ pada ln(UYD). Regresi logistik multinomial memakai standardisasi, bobot kelas seimbang, dan validasi silang berurutan.
-- **Peramalan bersyarat.** Pada periode testing, ARIMAX memakai nilai uang elektronik aktual. Pada simulasi, nilainya berasal dari skenario yang kamu pilih.
-- **Keterbatasan.** Testing hanya 32 bulan dan kelas minoritas hanya 4 dan 5 bulan; peramalan berasal dari satu titik asal; residual tidak normal; lonjakan uang elektronik Januari 2019 diduga perubahan cakupan data.
-- **Tafsir.** Hubungan uang elektronik dan UYD berupa asosiasi, bukan sebab-akibat. Analisis biaya-manfaat tidak dihitung karena tidak ada data moneternya.
-- **Sumber data.** Bank Indonesia, Sistem Pembayaran dan Infrastruktur Pasar Keuangan (SPIP).
-        """
-    )
