@@ -62,7 +62,7 @@ Aplikasi memiliki enam tab:
 3. Peramalan: aktual vs peramalan ARIMA dan ARIMAX, metrik multi-step dan satu langkah, serta galat per bulan
 4. Klasifikasi: confusion matrix, perbandingan set fitur, laporan klasifikasi, serta AUC dan average precision
 5. Uji kekokohan: pengaruh dummy Idulfitri
-6. Simulasi: peramalan UYD 1 sampai 12 bulan ke depan dengan skenario pertumbuhan uang elektronik, dan klasifikasi bulan berikutnya
+6. Simulasi: peramalan UYD 1 sampai 12 bulan setelah data terakhir (mulai Sep 2026) dengan skenario pertumbuhan uang elektronik, dan klasifikasi bulan setelah data terakhir
 
 Seluruh hasil dibaca dari berkas CSV keluaran notebook, yaitu `dataset_bersih.csv`, `hasil_peramalan_testing.csv`, `perbandingan_metrik.csv`, `perbandingan_metrik_satu_langkah.csv`, `baseline_peramalan.csv`, `koefisien_x_arimax.csv`, `analisis_kekokohan_idulfitri.csv`, `ringkasan_tahunan.csv`, dan lima berkas `klasifikasi_*.csv`. Data mentah tidak diperlukan oleh aplikasi.
 
