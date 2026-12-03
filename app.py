@@ -7,6 +7,7 @@ spesifikasi yang sama seperti pada laporan.
 """
 from pathlib import Path
 import warnings
+from decimal import Decimal, ROUND_HALF_UP
 
 import numpy as np
 import pandas as pd
@@ -34,6 +35,14 @@ def idm(t):
 
 def rp(v, d=0):
     return f"{v:,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def dec(v, d=1):
+    """Format angka dengan koma desimal dan pembulatan HALF_UP."""
+    if pd.isna(v):
+        return "–"
+    q = Decimal(1).scaleb(-d)
+    return f"{Decimal(str(float(v))).quantize(q, rounding=ROUND_HALF_UP):.{d}f}".replace(".", ",")
 
 
 @st.cache_data
@@ -93,7 +102,7 @@ def fit_logit(last_period: str):
     pipe.fit(data.drop(columns="kelas"), data["kelas"].astype(str))
     nxt = df.index[-1] + pd.offsets.MonthBegin(1)
     x_next = pd.DataFrame([{
-        "g_lag1": g.iloc[-1], "g_lag2": g.iloc[-2], "g_lag12": g.iloc[-11],
+        "g_lag1": g.iloc[-1], "g_lag2": g.iloc[-2], "g_lag12": g.iloc[-12],
         "dlnx_lag1": lnx_w.iloc[-1],
         "bulan_sin": np.sin(2 * np.pi * nxt.month / 12), "bulan_cos": np.cos(2 * np.pi * nxt.month / 12),
     }])
@@ -116,12 +125,12 @@ with tabs[0]:
     met, base = R["met"], R["base"]
     arima_rmse, arimax_rmse = met.iloc[0, 1], met.iloc[1, 1]
     c = st.columns(4)
-    c[0].metric("RMSE ARIMAX (32 bulan)", f"Rp{rp(arimax_rmse)} miliar", f"{(arimax_rmse / arima_rmse - 1) * 100:.1f}% vs ARIMA", delta_color="inverse")
-    c[1].metric("sMAPE ARIMAX", f"{met.iloc[1, 2]:.2f}%".replace(".", ","), f"ARIMA {met.iloc[0, 2]:.2f}%".replace(".", ","), delta_color="off")
+    c[0].metric("RMSE ARIMAX (32 bulan)", f"Rp{rp(arimax_rmse)} miliar", f"{dec((arimax_rmse / arima_rmse - 1) * 100, 1)}% vs ARIMA", delta_color="inverse")
+    c[1].metric("sMAPE ARIMAX", f"{dec(met.iloc[1, 2], 2)}%", f"ARIMA {dec(met.iloc[0, 2], 2)}%", delta_color="off")
     acc = R["fitur"].set_index("Model")
     b_row = acc.loc["B. E-money lag-1 (UTAMA)"]
-    c[2].metric("Akurasi klasifikasi (Model B)", f"{b_row['Akurasi'] * 100:.1f}%".replace(".", ","), f"baseline {acc.loc['Baseline kelas mayoritas', 'Akurasi'] * 100:.1f}%".replace(".", ","), delta_color="off")
-    c[3].metric("Macro-F1 / AUC makro", f"{b_row['Macro-F1']:.3f} / {R['auc'].iloc[-1]['AUC (OvR)']:.3f}".replace(".", ","))
+    c[2].metric("Akurasi klasifikasi (Model B)", f"{dec(b_row['Akurasi'] * 100, 1)}%", f"baseline {dec(acc.loc['Baseline kelas mayoritas', 'Akurasi'] * 100, 1)}%", delta_color="off")
+    c[3].metric("Macro-F1 / AUC makro", f"{dec(b_row['Macro-F1'], 3)} / {dec(R['auc'].iloc[-1]['AUC (OvR)'], 3)}")
 
     st.markdown(
         """
@@ -134,7 +143,11 @@ Hasilnya adalah asosiasi, bukan hubungan sebab-akibat.
     st.subheader("Perbandingan model pada 32 bulan testing")
     cmp = pd.concat([met, base.iloc[:2]])
     cmp.index = [i.replace("[12]", "₁₂") for i in cmp.index]
-    st.dataframe(cmp.style.format({"MAE (Rp miliar)": "{:,.0f}", "RMSE (Rp miliar)": "{:,.0f}", "sMAPE (%)": "{:.2f}"}), width="stretch")
+    st.dataframe(cmp.style.format({
+        "MAE (Rp miliar)": lambda v: rp(v, 0),
+        "RMSE (Rp miliar)": lambda v: rp(v, 0),
+        "sMAPE (%)": lambda v: dec(v, 2),
+    }), width="stretch")
 
 # ------------------------------------------------------------------ 2 Data dan EDA
 with tabs[1]:
@@ -163,13 +176,15 @@ with tabs[1]:
         st.caption("Rasio naik dari sekitar 0,03% (2011) menjadi 23,6% (2025), sementara UYD tetap naik.")
 
     st.markdown("**Korelasi UYD dengan uang elektronik**")
+    lg = np.log(df[["UYD", "EMONEY"]]).diff()
+    lg19 = lg.loc["2019-07-01":]
     pe = pd.DataFrame({
         "Ukuran": ["Level (semua periode)", "Pertumbuhan bulanan", "Pertumbuhan bulanan sejak Jul 2019"],
         "Pearson": [df["UYD"].corr(df["EMONEY"]),
-                    np.log(df["UYD"]).diff().corr(np.log(df["EMONEY"]).diff()),
-                    np.log(df.loc["2019-07-01":, "UYD"]).diff().corr(np.log(df.loc["2019-07-01":, "EMONEY"]).diff())],
+                    lg["UYD"].corr(lg["EMONEY"]),
+                    lg19["UYD"].corr(lg19["EMONEY"])],
     })
-    st.dataframe(pe.style.format({"Pearson": "{:.3f}"}), hide_index=True)
+    st.dataframe(pe.style.format({"Pearson": lambda v: dec(v, 3)}), hide_index=True)
     st.caption("Korelasi level tinggi karena kedua deret sama-sama bertren naik, sehingga tidak dipakai sebagai bukti hubungan.")
 
 # ------------------------------------------------------------------ 3 Peramalan
@@ -193,14 +208,24 @@ with tabs[2]:
     with c1:
         st.markdown("**Metrik multi-step (peramalan bersyarat)**")
         m = pd.concat([R["met"], R["base"].iloc[:2]])
-        st.dataframe(m.style.format("{:,.2f}"), width="stretch")
+        st.dataframe(m.style.format({
+            "MAE (Rp miliar)": lambda v: rp(v, 2),
+            "RMSE (Rp miliar)": lambda v: rp(v, 2),
+            "sMAPE (%)": lambda v: dec(v, 2),
+        }), width="stretch")
     with c2:
         st.markdown("**Metrik satu langkah ke depan**")
         m1 = pd.concat([R["met1"], R["base"].iloc[2:]])
-        st.dataframe(m1.style.format("{:,.2f}"), width="stretch")
+        st.dataframe(m1.style.format({
+            "MAE (Rp miliar)": lambda v: rp(v, 2),
+            "RMSE (Rp miliar)": lambda v: rp(v, 2),
+            "sMAPE (%)": lambda v: dec(v, 2),
+        }), width="stretch")
     ax_better = int((f["Galat ARIMAX"].abs() < f["Galat ARIMA"].abs()).sum())
+    m1 = R["met1"]
     st.caption(
         f"ARIMAX lebih dekat ke nilai aktual daripada ARIMA pada {ax_better} dari {len(f)} bulan. "
+        f"Pada horizon satu langkah, RMSE ARIMA sedikit lebih rendah ({rp(m1.iloc[0, 1], 0)} vs {rp(m1.iloc[1, 1], 0)}), sedangkan MAE dan sMAPE ARIMAX sedikit lebih rendah. "
         "Peramalan bersyarat memakai nilai uang elektronik aktual pada periode testing."
     )
     st.markdown("**Galat per bulan (% dari aktual)**")
@@ -215,14 +240,14 @@ with tabs[2]:
         tb.index = [idm(i) for i in tb.index]
         st.dataframe(tb.style.format("{:,.1f}"), width="stretch")
     kx = R["kx"].iloc[0]
-    st.info(f"Koefisien uang elektronik pada ARIMAX: {kx['Koefisien']:.4f} (p = {kx['p-value']:.3f}). Tandanya positif, sehingga tidak ada indikasi uang elektronik menggantikan uang tunai.".replace(".", ",", 2))
+    st.info(f"Koefisien uang elektronik pada ARIMAX: {dec(kx['Koefisien'], 4)} (p = {dec(kx['p-value'], 3)}). Tandanya positif, sehingga tidak ada indikasi uang elektronik menggantikan uang tunai.")
 
 # ------------------------------------------------------------------ 4 Klasifikasi
 with tabs[3]:
     st.subheader("Regresi logistik multinomial (Model B: uang elektronik lag-1)")
     st.markdown(
         f"Kelas ditentukan dari perubahan bulanan UYD memakai ambang ±0,5 simpangan baku data training "
-        f"(**±{abs(HIGH):.2f}%**): *Menurun*, *Stabil*, *Meningkat*.".replace(".", ",")
+        f"(**±{dec(abs(HIGH), 2)}%**): *Menurun*, *Stabil*, *Meningkat*." 
     )
     cl = R["cls"]
     cm = pd.crosstab(cl["Kelas aktual"], cl["Kelas prediksi"]).reindex(index=LABELS, columns=LABELS, fill_value=0)
@@ -236,22 +261,43 @@ with tabs[3]:
         st.plotly_chart(fig, width="stretch")
     with c2:
         st.markdown("**Perbandingan set fitur**")
-        st.dataframe(R["fitur"].style.format({"C terbaik": "{:g}", "Akurasi": "{:.3f}", "Macro-F1": "{:.3f}"}, na_rep="–"), hide_index=True, width="stretch")
+        fitur = R["fitur"].copy()
+        fitur["C terbaik"] = fitur["C terbaik"].apply(lambda v: "–" if pd.isna(v) else dec(v, 1))
+        fitur["Akurasi"] = fitur["Akurasi"].map(lambda v: dec(v, 3))
+        fitur["Macro-F1"] = fitur["Macro-F1"].map(lambda v: dec(v, 3))
+        st.dataframe(fitur, hide_index=True, width="stretch")
     c3, c4 = st.columns(2)
     with c3:
         st.markdown("**Laporan klasifikasi**")
-        st.dataframe(R["rep"].style.format("{:.3f}"), width="stretch")
+        rep_show = R["rep"].copy()
+        for col in ["precision", "recall", "f1-score"]:
+            rep_show[col] = rep_show[col].map(lambda v: dec(v, 3))
+        total_n = int(rep_show.loc[["Menurun", "Stabil", "Meningkat"], "support"].astype(float).sum())
+        rep_show["support"] = rep_show["support"].map(lambda v: "–" if pd.isna(v) else str(int(v)))
+        if "accuracy" in rep_show.index:
+            rep_show.loc["accuracy", "support"] = str(total_n)
+        st.dataframe(rep_show, width="stretch")
     with c4:
         st.markdown("**AUC dan Average Precision (one-vs-rest)**")
-        st.dataframe(R["auc"].style.format({"AUC (OvR)": "{:.3f}", "Average Precision": "{:.3f}", "Prevalensi (baseline AP)": "{:.3f}"}, na_rep="–"), hide_index=True, width="stretch")
+        auc_show = R["auc"].copy()
+        auc_show["Jumlah bulan (n)"] = auc_show["Jumlah bulan (n)"].apply(lambda v: "–" if pd.isna(v) else str(int(v)))
+        for col in ["AUC (OvR)", "Average Precision", "Prevalensi (baseline AP)"]:
+            auc_show[col] = auc_show[col].map(lambda v: "–" if pd.isna(v) else dec(v, 3))
+        st.dataframe(auc_show, hide_index=True, width="stretch")
     wrong = cl[~cl["Benar"]]
+    acc_f = R["fitur"].set_index("Model")
+    a_f1 = acc_f.loc["A. Tanpa e-money", "Macro-F1"]
+    b_f1 = acc_f.loc["B. E-money lag-1 (UTAMA)", "Macro-F1"]
     st.caption(
         f"{len(wrong)} bulan salah diklasifikasikan ({', '.join(idm(i) for i in wrong.index)}), semuanya berkelas aktual Stabil. "
-        "Model A (tanpa uang elektronik) memperoleh macro-F1 0,918, sedikit lebih tinggi daripada Model B (0,880)."
+        f"Model A (tanpa uang elektronik) memperoleh macro-F1 {dec(a_f1, 3)}, sedikit lebih tinggi daripada Model B ({dec(b_f1, 3)})."
     )
     st.markdown("**Prediksi bulanan pada periode testing**")
     tb = cl.copy()
     tb.index = [idm(i) for i in tb.index]
+    tb["Perubahan aktual (%)"] = tb["Perubahan aktual (%)"].map(lambda v: dec(v, 2))
+    for col in [c for c in tb.columns if c.startswith("P(")]:
+        tb[col] = tb[col].map(lambda v: dec(v, 3))
     st.dataframe(tb, width="stretch")
 
 # ------------------------------------------------------------------ 5 Uji kekokohan
@@ -265,17 +311,34 @@ with tabs[4]:
     fig.update_layout(height=360, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="RMSE multi-step (Rp triliun)")
     st.plotly_chart(fig, width="stretch")
     a, b = rob.loc[2, "RMSE multi-step"], rob.loc[3, "RMSE multi-step"]
+    unggul = (1 - R['met'].iloc[1, 1] / R['met'].iloc[0, 1]) * 100
+    susut = (1 - b / a) * 100
     st.markdown(
-        f"Tanpa dummy Idulfitri, ARIMAX unggul **{(1 - R['met'].iloc[1, 1] / R['met'].iloc[0, 1]) * 100:.1f}%** atas ARIMA. "
-        f"Setelah dummy ditambahkan ke kedua model, keunggulan menyusut menjadi **{(1 - b / a) * 100:.1f}%**, "
+        f"Tanpa dummy Idulfitri, ARIMAX unggul **{dec(unggul, 1)}%** atas ARIMA. "
+        f"Setelah dummy ditambahkan ke kedua model, keunggulan menyusut menjadi **{dec(susut, 1)}%**, "
         "dan koefisien uang elektronik tidak lagi signifikan (p = 0,765). Sebagian asosiasi yang tampak pada model utama "
-        "mencerminkan pola hari raya.".replace(".", ",")
+        "mencerminkan pola hari raya."
     )
-    st.dataframe(rob.style.format({"AIC": "{:.1f}", "BIC": "{:.1f}", "LB p(24)": "{:.3f}", "RMSE multi-step": "{:,.0f}", "sMAPE multi-step (%)": "{:.2f}", "RMSE satu langkah": "{:,.0f}", "sMAPE satu langkah (%)": "{:.2f}"}), hide_index=True, width="stretch")
+    rob_show = rob.copy()
+    for col in ["AIC", "BIC"]:
+        rob_show[col] = rob_show[col].map(lambda v: dec(v, 1))
+    rob_show["LB p(24)"] = rob_show["LB p(24)"].map(lambda v: dec(v, 3))
+    for col in ["RMSE multi-step", "RMSE satu langkah"]:
+        rob_show[col] = rob_show[col].map(lambda v: rp(v, 0))
+    for col in ["sMAPE multi-step (%)", "sMAPE satu langkah (%)"]:
+        rob_show[col] = rob_show[col].map(lambda v: dec(v, 2))
+    st.dataframe(rob_show, hide_index=True, width="stretch")
 
 # ------------------------------------------------------------------ 6 Simulasi
 with tabs[5]:
     st.subheader("Simulasi peramalan UYD")
+    nxt_preview = df.index[-1] + pd.offsets.MonthBegin(1)
+    if nxt_preview < pd.Timestamp.today().normalize():
+        st.warning(
+            f"Data berakhir {idm(df.index.max())}. Simulasi dimulai {idm(nxt_preview)}; "
+            "ini bulan setelah data terakhir, bukan forecast bulan berjalan. "
+            "Perbarui dataset untuk hasil terkini."
+        )
     st.markdown(
         "Model dilatih ulang dengan **seluruh data** (sampai bulan terakhir pada dataset) memakai spesifikasi yang sama "
         "seperti laporan: ARIMA (1,1,1)(1,1,1)₁₂ dan ARIMAX (2,1,1)(0,1,1)₁₂ pada ln(UYD). "
@@ -290,6 +353,7 @@ with tabs[5]:
     idx = pd.date_range(df.index.max() + pd.offsets.MonthBegin(1), periods=h, freq="MS")
     em0 = float(df["EM_T"].iloc[-1])
     scen = pd.DataFrame({"Periode": [idm(i) for i in idx], "Uang elektronik (Rp triliun)": [em0 * (1 + gr / 100) ** (k + 1) for k in range(h)]})
+    scen["Uang elektronik (Rp triliun)"] = scen["Uang elektronik (Rp triliun)"].round(1)
     with st.expander("Ubah nilai uang elektronik per bulan secara manual"):
         scen = st.data_editor(scen, disabled=["Periode"], hide_index=True, width="stretch")
     ex = pd.DataFrame({"EM_T": scen["Uang elektronik (Rp triliun)"].astype(float).values}, index=idx)
@@ -318,15 +382,21 @@ with tabs[5]:
         "Bawah 95% ARIMAX": ci_x.iloc[:, 0].values, "Atas 95% ARIMAX": ci_x.iloc[:, 1].values,
         "Perubahan ARIMAX (%)": chg, "Kelas dari ARIMAX": [to_class(v) for v in chg],
     })
-    st.dataframe(out.style.format({c: "{:,.0f}" for c in out.columns[1:5]} | {"Perubahan ARIMAX (%)": "{:+.2f}"}), hide_index=True, width="stretch")
-    st.caption(f"Kelas dari ARIMAX memakai ambang yang sama dengan klasifikasi: Menurun < {LOW:.2f}%, Stabil sampai +{HIGH:.2f}%, Meningkat di atasnya.".replace(".", ","))
+    st.dataframe(out.style.format({
+        "UYD ARIMA (Rp miliar)": lambda v: rp(v, 0),
+        "UYD ARIMAX (Rp miliar)": lambda v: rp(v, 0),
+        "Bawah 95% ARIMAX": lambda v: rp(v, 0),
+        "Atas 95% ARIMAX": lambda v: rp(v, 0),
+        "Perubahan ARIMAX (%)": lambda v: dec(v, 2),
+    }), hide_index=True, width="stretch")
+    st.caption(f"Kelas dari ARIMAX memakai ambang yang sama dengan klasifikasi: Menurun < {dec(LOW, 2)}%, Stabil sampai +{dec(HIGH, 2)}%, Meningkat di atasnya.")
 
     st.markdown("---")
-    st.subheader("Klasifikasi bulan berikutnya dengan regresi logistik")
+    st.subheader("Klasifikasi bulan setelah data terakhir")
     proba, nxt, n_obs = fit_logit(str(df.index.max()))
     cc1, cc2 = st.columns([1, 1])
     with cc1:
-        st.metric(f"Kelas paling mungkin untuk {idm(nxt)}", proba.idxmax(), f"peluang {proba.max() * 100:.0f}%".replace(".", ","), delta_color="off")
+        st.metric(f"Kelas paling mungkin untuk {idm(nxt)} (bulan setelah data terakhir)", proba.idxmax(), f"peluang {dec(proba.max() * 100, 0)}%", delta_color="off")
         st.caption(f"Model B (C = 10, kelas seimbang) dilatih ulang pada {n_obs} observasi. Fitur: pertumbuhan UYD lag 1, 2, 12, pertumbuhan uang elektronik lag 1, dan bulan (sin, cos).")
     with cc2:
         fig = go.Figure(go.Bar(x=proba.values * 100, y=LABELS, orientation="h", marker_color=[BLUE, GREY, ORANGE], text=[f"{v * 100:.0f}%" for v in proba.values], textposition="outside"))
