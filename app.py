@@ -72,9 +72,8 @@ def to_class(x):
 @st.cache_resource(show_spinner="Melatih model SARIMAX (sekali saja, sekitar beberapa detik)...")
 def fit_models(last_period: str):
     y = df["lnUYD"]
-    spec = dict(order=(0, 1, 2), seasonal_order=(1, 1, 1, 12), trend="n")
-    arima = SARIMAX(y, **spec).fit(disp=False, maxiter=300)
-    arimax = SARIMAX(y, exog=df[["EM_T"]], **spec).fit(disp=False, maxiter=300)
+    arima = SARIMAX(y, order=(1, 1, 1), seasonal_order=(1, 1, 1, 12), trend="n").fit(disp=False, maxiter=300)
+    arimax = SARIMAX(y, exog=df[["EM_T"]], order=(2, 1, 1), seasonal_order=(0, 1, 1, 12), trend="n").fit(disp=False, maxiter=300)
     return arima, arimax
 
 
@@ -128,7 +127,7 @@ with tabs[0]:
         """
 **Pertanyaan penelitian.** Apakah nilai transaksi uang elektronik membantu meramalkan dan mengklasifikasikan
 perubahan bulanan UYD? Pada 32 bulan testing (Jan 2024 – Agt 2026), ARIMAX lebih akurat daripada ARIMA, tetapi
-keunggulannya menyusut dari 35,8% menjadi 4,1% setelah efek hari raya Idulfitri dikontrol (tab *Uji kekokohan*).
+keunggulannya menyusut dari 27,6% menjadi 3,5% setelah efek hari raya Idulfitri dikontrol (tab *Uji kekokohan*).
 Hasilnya adalah asosiasi, bukan hubungan sebab-akibat.
         """
     )
@@ -269,7 +268,7 @@ with tabs[4]:
     st.markdown(
         f"Tanpa dummy Idulfitri, ARIMAX unggul **{(1 - R['met'].iloc[1, 1] / R['met'].iloc[0, 1]) * 100:.1f}%** atas ARIMA. "
         f"Setelah dummy ditambahkan ke kedua model, keunggulan menyusut menjadi **{(1 - b / a) * 100:.1f}%**, "
-        "dan koefisien uang elektronik tidak lagi signifikan (p = 0,749). Sebagian asosiasi yang tampak pada model utama "
+        "dan koefisien uang elektronik tidak lagi signifikan (p = 0,765). Sebagian asosiasi yang tampak pada model utama "
         "mencerminkan pola hari raya.".replace(".", ",")
     )
     st.dataframe(rob.style.format({"AIC": "{:.1f}", "BIC": "{:.1f}", "LB p(24)": "{:.3f}", "RMSE multi-step": "{:,.0f}", "sMAPE multi-step (%)": "{:.2f}", "RMSE satu langkah": "{:,.0f}", "sMAPE satu langkah (%)": "{:.2f}"}), hide_index=True, width="stretch")
@@ -279,7 +278,7 @@ with tabs[5]:
     st.subheader("Simulasi peramalan UYD")
     st.markdown(
         "Model dilatih ulang dengan **seluruh data** (sampai bulan terakhir pada dataset) memakai spesifikasi yang sama "
-        "seperti laporan: SARIMAX(0,1,2)(1,1,1)₁₂ pada ln(UYD), dengan atau tanpa uang elektronik. "
+        "seperti laporan: ARIMA (1,1,1)(1,1,1)₁₂ dan ARIMAX (2,1,1)(0,1,1)₁₂ pada ln(UYD). "
         "Karena data pelatihannya lebih panjang, parameternya sedikit berbeda dari model pada laporan (training sampai Des 2023)."
     )
     arima_m, arimax_m = fit_models(str(df.index.max()))
@@ -342,7 +341,7 @@ with tabs[6]:
     st.markdown(
         """
 - **Pembagian data.** Training Jan 2011 – Des 2023 (156 bulan), testing Jan 2024 – Agt 2026 (32 bulan). Pemilihan model hanya memakai data training (AIC, uji Ljung-Box, RMSE validasi 2022–2023).
-- **Model terpilih.** ARIMA dan ARIMAX sama-sama (0,1,2)(1,1,1)₁₂ pada ln(UYD). Regresi logistik multinomial memakai standardisasi, bobot kelas seimbang, dan validasi silang berurutan.
+- **Model terpilih.** ARIMA (1,1,1)(1,1,1)₁₂ dan ARIMAX (2,1,1)(0,1,1)₁₂ pada ln(UYD). Regresi logistik multinomial memakai standardisasi, bobot kelas seimbang, dan validasi silang berurutan.
 - **Peramalan bersyarat.** Pada periode testing, ARIMAX memakai nilai uang elektronik aktual. Pada simulasi, nilainya berasal dari skenario yang kamu pilih.
 - **Keterbatasan.** Testing hanya 32 bulan dan kelas minoritas hanya 4 dan 5 bulan; peramalan berasal dari satu titik asal; residual tidak normal; lonjakan uang elektronik Januari 2019 diduga perubahan cakupan data.
 - **Tafsir.** Hubungan uang elektronik dan UYD berupa asosiasi, bukan sebab-akibat. Analisis biaya-manfaat tidak dihitung karena tidak ada data moneternya.
